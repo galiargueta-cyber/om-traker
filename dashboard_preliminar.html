@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>OM Tracker — Dashboard Preliminar</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #161c2c;
+    --panel-border: #262f45;
+    --text: #e8ecf7;
+    --muted: #8a93ab;
+    --accent: #5b8def;
+    --accent2: #29c7a5;
+    --accent3: #f0a63c;
+    --accent4: #e15b64;
+    --accent5: #9b6bde;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 28px 32px 60px;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .badge {
+    display: inline-block;
+    background: rgba(240,166,60,0.15);
+    color: var(--accent3);
+    border: 1px solid rgba(240,166,60,0.35);
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-left: 10px;
+  }
+  .top-row { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+  button#refresh {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button#refresh:hover { opacity: 0.9; }
+  button#refresh:disabled { opacity: 0.5; cursor: default; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin: 26px 0 30px;
+  }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .kpi .value { font-size: 28px; font-weight: 700; }
+  .kpi .label { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .panel h2 { font-size: 14.5px; margin: 0 0 14px; color: var(--text); }
+  .panel.full { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--panel-border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .pill { display:inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+  .pill.log { background: rgba(91,141,239,0.15); color: var(--accent); }
+  .pill.manual { background: rgba(41,199,165,0.15); color: var(--accent2); }
+  .empty { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+  .error { color: var(--accent4); font-size: 13px; background: rgba(225,91,100,0.1); border: 1px solid rgba(225,91,100,0.3); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; }
+  .footer-note { color: var(--muted); font-size: 12px; margin-top: 30px; line-height: 1.6; }
+  canvas { max-height: 320px; }
+
+  .cal-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .cal-controls button {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .cal-controls button:hover { border-color: var(--accent); }
+  .cal-controls input[type="month"], .cal-controls select {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .cal-controls .cal-label { font-weight: 700; font-size: 15px; text-transform: capitalize; margin-right: auto; }
+  .cal-scroll { overflow-x: auto; border: 1px solid var(--panel-border); border-radius: 10px; }
+  table.cal {
+    border-collapse: collapse;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  table.cal th, table.cal td {
+    border: 1px solid var(--panel-border);
+    padding: 3px 5px;
+    text-align: center;
+  }
+  table.cal th { background: #1c2337; color: var(--muted); font-weight: 600; position: sticky; top: 0; z-index: 2; }
+  table.cal th.proy-col {
+    height: 180px;
+    max-width: 26px;
+    padding: 6px 2px;
+    vertical-align: bottom;
+  }
+  table.cal th.proy-col > div {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    text-align: left;
+    font-weight: 500;
+    font-size: 11px;
+    color: var(--text);
+    margin: 0 auto;
+  }
+  table.cal td.day-cell { max-width: 62px; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; cursor: default; }
+  table.cal td.day-cell.empty { color: #3a4258; }
+  table.cal td.weekend, table.cal th.weekend { background: rgba(255,255,255,0.03); }
+  table.cal .usuario-cell {
+    position: sticky;
+    left: 0;
+    background: #161c2c;
+    z-index: 1;
+    text-align: left;
+    font-weight: 600;
+    min-width: 170px;
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  table.cal th.usuario-col {
+    position: sticky;
+    left: 0;
+    background: #1c2337;
+    z-index: 3;
+    text-align: left;
+    min-width: 170px;
+  }
+  table.cal td.total-cell, table.cal th.total-col { background: rgba(41,199,165,0.08); font-weight: 700; color: var(--accent2); min-width: 78px; }
+  table.cal td.rest-cell, table.cal th.rest-col { background: rgba(240,166,60,0.08); font-weight: 700; color: var(--accent3); min-width: 78px; }
+  table.cal tbody tr:hover td { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+
+<div class="top-row">
+  <div>
+    <h1>Seguimiento de O&amp;M <span class="badge">PRELIMINAR</span></h1>
+    <div class="subtitle" id="lastUpdated">Cargando…</div>
+  </div>
+  <button id="refresh">↻ Actualizar</button>
+</div>
+
+<div id="errorBox"></div>
+
+<div class="kpis" id="kpis">
+  <div class="kpi"><div class="value" id="kpiProyectos">—</div><div class="label">Proyectos en catálogo</div></div>
+  <div class="kpi"><div class="value" id="kpiPersonal">—</div><div class="label">Personal registrado</div></div>
+  <div class="kpi"><div class="value" id="kpiAsignaciones">—</div><div class="label">Asignaciones importadas</div></div>
+  <div class="kpi"><div class="value" id="kpiDias">—</div><div class="label">Días-persona repartidos</div></div>
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h2>Proyectos por zona</h2>
+    <canvas id="chartProyZona"></canvas>
+  </div>
+  <div class="panel">
+    <h2>Personal por zona / estatus</h2>
+    <canvas id="chartPersonalZona"></canvas>
+  </div>
+</div>
+
+<div class="panel full" style="margin-bottom:18px;">
+  <h2>Top 15 — días trabajados registrados (todas las fechas cargadas hasta ahora)</h2>
+  <canvas id="chartTopPersonal" style="max-height:420px;"></canvas>
+</div>
+
+<div class="panel full" style="margin-bottom:18px;">
+  <h2>Días trabajados por proyecto (anual)</h2>
+  <div class="cal-controls">
+    <button id="calPrev">‹ Año anterior</button>
+    <input type="number" id="calYear" style="width:90px;">
+    <button id="calNext">Año siguiente ›</button>
+    <select id="calZona">
+      <option value="">Todas las zonas</option>
+    </select>
+    <select id="calGrupo">
+      <option value="">Todos los grupos</option>
+    </select>
+    <select id="calUsuario" style="min-width:200px;">
+      <option value="">Todos los usuarios</option>
+    </select>
+    <span class="cal-label" id="calLabel"></span>
+  </div>
+  <div class="cal-scroll">
+    <div id="calContainer" class="empty">Cargando…</div>
+  </div>
+</div>
+
+<div class="panel full">
+  <h2>Últimas 25 asignaciones importadas</h2>
+  <div id="tablaAsignaciones"><div class="empty">Cargando…</div></div>
+</div>
+
+<div class="footer-note">
+  Dashboard preliminar conectado en vivo a Supabase (proyecto "Skysense Energy Analytics") usando la clave pública <code>anon</code>.
+  Los datos reflejan lo que se ha importado hasta el momento — la carga completa de asignaciones del log de tickets sigue en proceso.
+  Este archivo no guarda ni modifica datos, solo lee.
+</div>
+
+<script>
+const SUPABASE_URL = "https://ywqfqytpdlfzxuylotvb.supabase.co";
+const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl3cWZxeXRwZGxmenh1eWxvdHZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyMTMxNjEsImV4cCI6MjA5Njc4OTE2MX0.oVNeoo46EfrcA8AXZRgyg07svENhlZQdDX_Q0mMb94I";
+
+const headers = {
+  apikey: ANON_KEY,
+  Authorization: `Bearer ${ANON_KEY}`,
+};
+
+async function pgGet(path) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`${res.status} ${res.statusText} — ${path}\n${body}`);
+  }
+  return res.json();
+}
+
+// Supabase entrega máximo 1000 filas por consulta; esto trae la tabla completa por bloques.
+async function pgGetAll(path) {
+  const paso = 1000;
+  let desde = 0, todo = [];
+  for (let i = 0; i < 60; i++) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      headers: { ...headers, "Range-Unit": "items", Range: `${desde}-${desde + paso - 1}` },
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`${res.status} ${res.statusText} — ${path}\n${body}`);
+    }
+    const bloque = await res.json();
+    todo = todo.concat(bloque);
+    if (bloque.length < paso) break;
+    desde += paso;
+  }
+  return todo;
+}
+
+// Cada proyecto pertenece a un grupo, identificado por el prefijo de su código.
+const GRUPOS = {
+  ASRO: "ASUR", APEO: "Agencias Península", MEDO: "Centro Médico", PRKO: "Centrum Park",
+  CORO: "Corcimex", ENRO: "Energía Real", FTMO: "Fantasías Miguel", FOSO: "Foster Wheeler",
+  GRALO: "Generales", GCRO: "Grupo Cruz", INDO: "Independientes", KAKO: "Kaki",
+  KIWO: "Kiwa", OMAO: "OMA", OMA: "OMA", SKYO: "SKYFUND", SUPO: "Supervisa",
+  SC: "Sin grupo asignado",
+};
+function grupoDe(codigo) {
+  if (!codigo) return "Sin grupo asignado";
+  return GRUPOS[codigo.split("-")[0]] || "Sin grupo asignado";
+}
+
+const palette = ["#5b8def", "#29c7a5", "#f0a63c", "#e15b64", "#9b6bde", "#4fc0e8", "#f67280", "#6c757d"];
+
+let charts = {};
+function destroyChart(key) {
+  if (charts[key]) { charts[key].destroy(); delete charts[key]; }
+}
+
+function fmt(n) {
+  return new Intl.NumberFormat("es-MX").format(n);
+}
+
+async function loadAll() {
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  btn.textContent = "Cargando…";
+  document.getElementById("errorBox").innerHTML = "";
+  try {
+    const [proyectos, personal, asignaciones] = await Promise.all([
+      pgGet("proyectos?select=id,codigo,nombre,origen,zonas(nombre)&limit=2000"),
+      pgGet("personal?select=id,nombre,estatus,origen,zonas(nombre)&limit=2000"),
+      pgGetAll("asignaciones?select=id,fecha,dia_fraccion,origen,personal(nombre),proyectos(codigo,nombre,zonas(nombre))&order=fecha.desc"),
+    ]);
+
+    // KPIs
+    document.getElementById("kpiProyectos").textContent = fmt(proyectos.length);
+    document.getElementById("kpiPersonal").textContent = fmt(personal.length);
+    document.getElementById("kpiAsignaciones").textContent = fmt(asignaciones.length);
+    const diasTotales = asignaciones.reduce((acc, a) => acc + Number(a.dia_fraccion || 0), 0);
+    document.getElementById("kpiDias").textContent = diasTotales.toFixed(1);
+
+    // Proyectos por zona
+    const proyPorZona = {};
+    proyectos.forEach(p => {
+      const z = p.zonas ? p.zonas.nombre : "Sin clasificar";
+      proyPorZona[z] = (proyPorZona[z] || 0) + 1;
+    });
+    const zonasOrdenadas = Object.entries(proyPorZona).sort((a, b) => b[1] - a[1]);
+    destroyChart("proyZona");
+    charts.proyZona = new Chart(document.getElementById("chartProyZona"), {
+      type: "bar",
+      data: {
+        labels: zonasOrdenadas.map(([z]) => z),
+        datasets: [{ data: zonasOrdenadas.map(([, v]) => v), backgroundColor: palette }],
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#8a93ab" }, grid: { color: "#262f45" } },
+          y: { ticks: { color: "#8a93ab" }, grid: { color: "#262f45" }, beginAtZero: true },
+        },
+      },
+    });
+
+    // Personal por zona (apilado por estatus)
+    const estatusSet = [...new Set(personal.map(p => p.estatus))];
+    const zonasPersonal = [...new Set(personal.map(p => (p.zonas ? p.zonas.nombre : "Sin zona")))];
+    const datasetsPersonal = estatusSet.map((est, i) => ({
+      label: est,
+      data: zonasPersonal.map(z => personal.filter(p => (p.zonas ? p.zonas.nombre : "Sin zona") === z && p.estatus === est).length),
+      backgroundColor: palette[i % palette.length],
+    }));
+    destroyChart("personalZona");
+    charts.personalZona = new Chart(document.getElementById("chartPersonalZona"), {
+      type: "bar",
+      data: { labels: zonasPersonal, datasets: datasetsPersonal },
+      options: {
+        plugins: { legend: { position: "bottom", labels: { color: "#e8ecf7" } } },
+        scales: {
+          x: { stacked: true, ticks: { color: "#8a93ab" }, grid: { color: "#262f45" } },
+          y: { stacked: true, ticks: { color: "#8a93ab" }, grid: { color: "#262f45" }, beginAtZero: true },
+        },
+      },
+    });
+
+    // Top 15 personal por dias trabajados
+    const diasPorPersona = {};
+    asignaciones.forEach(a => {
+      const nombre = a.personal ? a.personal.nombre : "?";
+      diasPorPersona[nombre] = (diasPorPersona[nombre] || 0) + Number(a.dia_fraccion || 0);
+    });
+    const top15 = Object.entries(diasPorPersona).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    destroyChart("topPersonal");
+    charts.topPersonal = new Chart(document.getElementById("chartTopPersonal"), {
+      type: "bar",
+      data: {
+        labels: top15.map(([n]) => n),
+        datasets: [{ label: "Días", data: top15.map(([, v]) => Number(v.toFixed(2))), backgroundColor: "#5b8def" }],
+      },
+      options: {
+        indexAxis: "y",
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#8a93ab" }, grid: { color: "#262f45" }, beginAtZero: true },
+          y: { ticks: { color: "#8a93ab" }, grid: { display: false } },
+        },
+      },
+    });
+
+    // Tabla de últimas asignaciones
+    const filas = asignaciones.slice(0, 25).map(a => {
+      const zona = a.proyectos && a.proyectos.zonas ? a.proyectos.zonas.nombre : "—";
+      const proyecto = a.proyectos ? `${a.proyectos.codigo} — ${a.proyectos.nombre}` : "—";
+      const persona = a.personal ? a.personal.nombre : "—";
+      return `<tr>
+        <td>${a.fecha}</td>
+        <td>${persona}</td>
+        <td>${proyecto}</td>
+        <td>${zona}</td>
+        <td>${Number(a.dia_fraccion).toFixed(2)}</td>
+        <td><span class="pill ${a.origen}">${a.origen}</span></td>
+      </tr>`;
+    }).join("");
+    document.getElementById("tablaAsignaciones").innerHTML = asignaciones.length
+      ? `<table><thead><tr><th>Fecha</th><th>Persona</th><th>Proyecto</th><th>Zona</th><th>Fracción</th><th>Origen</th></tr></thead><tbody>${filas}</tbody></table>`
+      : `<div class="empty">Aún no hay asignaciones cargadas.</div>`;
+
+    document.getElementById("lastUpdated").textContent =
+      "Última actualización: " + new Date().toLocaleString("es-MX");
+
+  } catch (err) {
+    document.getElementById("errorBox").innerHTML =
+      `<div class="error"><strong>Error al conectar con Supabase:</strong><br>${err.message}</div>`;
+    document.getElementById("lastUpdated").textContent = "No se pudo actualizar.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "↻ Actualizar";
+  }
+}
+
+// ---------------------------------------------------------------------
+// DIAS TRABAJADOS POR PROYECTO (MATRIZ ANUAL)
+// ---------------------------------------------------------------------
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+
+async function loadCalendar(year) {
+  const container = document.getElementById("calContainer");
+  container.innerHTML = `<div class="empty">Cargando…</div>`;
+
+  const startStr = `${year}-01-01`;
+  const endStr = `${year + 1}-01-01`;
+  const diasDelAnio = isLeap(year) ? 366 : 365;
+  const zonaFiltro = document.getElementById("calZona").value;
+  const usuarioFiltro = document.getElementById("calUsuario").value;
+  const grupoFiltro = document.getElementById("calGrupo").value;
+
+  document.getElementById("calLabel").textContent =
+    `Año ${year} (${diasDelAnio} días)` +
+    (zonaFiltro ? ` — Zona: ${zonaFiltro}` : "") +
+    (grupoFiltro ? ` — Grupo: ${grupoFiltro}` : "") +
+    (usuarioFiltro ? ` — Usuario: ${usuarioFiltro}` : "");
+
+  try {
+    let asign = await pgGetAll(
+      `asignaciones?select=fecha,dia_fraccion,personal(nombre),proyectos(codigo,nombre,zonas(nombre))` +
+      `&fecha=gte.${startStr}&fecha=lt.${endStr}&order=fecha.asc`
+    );
+
+    if (zonaFiltro) {
+      asign = asign.filter(a => a.proyectos && a.proyectos.zonas && a.proyectos.zonas.nombre === zonaFiltro);
+    }
+    if (grupoFiltro) {
+      asign = asign.filter(a => a.proyectos && grupoDe(a.proyectos.codigo) === grupoFiltro);
+    }
+    if (usuarioFiltro) {
+      asign = asign.filter(a => a.personal && a.personal.nombre === usuarioFiltro);
+    }
+
+    if (asign.length === 0) {
+      const detalles = [
+        zonaFiltro && `zona "${zonaFiltro}"`,
+        grupoFiltro && `grupo "${grupoFiltro}"`,
+        usuarioFiltro && `usuario "${usuarioFiltro}"`,
+      ].filter(Boolean).join(" y ");
+      container.innerHTML = `<div class="empty">Sin asignaciones registradas${detalles ? ` para ${detalles}` : ""} en ${year}.</div>`;
+      return;
+    }
+
+    // personaProyecto[nombre][codigo] = dias acumulados
+    const personaProyecto = {};
+    // proyectoInfo[codigo] = { nombre, totalGeneral }
+    const proyectoInfo = {};
+
+    asign.forEach(a => {
+      const nombre = a.personal ? a.personal.nombre : "?";
+      const codigo = a.proyectos ? a.proyectos.codigo : "?";
+      const nombreProy = a.proyectos ? a.proyectos.nombre : "";
+      const frac = Number(a.dia_fraccion);
+
+      if (!personaProyecto[nombre]) personaProyecto[nombre] = {};
+      personaProyecto[nombre][codigo] = (personaProyecto[nombre][codigo] || 0) + frac;
+
+      if (!proyectoInfo[codigo]) proyectoInfo[codigo] = { nombre: nombreProy, total: 0 };
+      proyectoInfo[codigo].total += frac;
+    });
+
+    // columnas: proyectos ordenados por uso total descendente
+    const columnas = Object.entries(proyectoInfo)
+      .sort((a, b) => b[1].total - a[1].total)
+      .map(([codigo]) => codigo);
+
+    // filas: personas ordenadas por total anual descendente
+    const filas = Object.keys(personaProyecto).map(nombre => {
+      const total = Object.values(personaProyecto[nombre]).reduce((s, v) => s + v, 0);
+      return { nombre, total };
+    }).sort((a, b) => b.total - a.total);
+
+    // encabezado
+    let theadHtml = `<tr><th class="usuario-col">Usuario</th>`;
+    columnas.forEach(codigo => {
+      const info = proyectoInfo[codigo];
+      theadHtml += `<th class="proy-col" title="${codigo} — ${info.nombre}"><div>${info.nombre}</div></th>`;
+    });
+    theadHtml += `<th class="total-col">Total días</th><th class="total-col">Total %</th><th class="rest-col">Restante días</th><th class="rest-col">Restante %</th></tr>`;
+
+    let tbodyHtml = "";
+    filas.forEach(({ nombre, total }) => {
+      const restante = Math.max(diasDelAnio - total, 0);
+      const pctTotal = (total / diasDelAnio * 100);
+      const pctRestante = 100 - pctTotal;
+      tbodyHtml += `<tr><td class="usuario-cell" title="${nombre}">${nombre}</td>`;
+      columnas.forEach(codigo => {
+        const dias = (personaProyecto[nombre] && personaProyecto[nombre][codigo]) || 0;
+        if (dias === 0) {
+          tbodyHtml += `<td class="day-cell empty">–</td>`;
+        } else {
+          tbodyHtml += `<td class="day-cell" title="${codigo} — ${proyectoInfo[codigo].nombre}: ${dias.toFixed(2)} días">${dias.toFixed(2)}</td>`;
+        }
+      });
+      tbodyHtml += `<td class="total-cell">${total.toFixed(2)}</td><td class="total-cell">${pctTotal.toFixed(1)}%</td>` +
+                   `<td class="rest-cell">${restante.toFixed(2)}</td><td class="rest-cell">${pctRestante.toFixed(1)}%</td></tr>`;
+    });
+
+    container.innerHTML = `<table class="cal"><thead>${theadHtml}</thead><tbody>${tbodyHtml}</tbody></table>`;
+  } catch (err) {
+    container.innerHTML = `<div class="error">Error cargando la matriz: ${err.message}</div>`;
+  }
+}
+
+async function initCalendarDefault() {
+  // poblar el filtro de zona
+  try {
+    const zonas = await pgGet("zonas?select=nombre&order=nombre.asc");
+    const select = document.getElementById("calZona");
+    zonas.forEach(z => {
+      const opt = document.createElement("option");
+      opt.value = z.nombre;
+      opt.textContent = z.nombre;
+      select.appendChild(opt);
+    });
+  } catch (e) { /* si falla, se queda solo "Todas las zonas" */ }
+
+  // poblar el filtro de usuario
+  try {
+    const personas = await pgGet("personal?select=nombre&order=nombre.asc&limit=2000");
+    const selectU = document.getElementById("calUsuario");
+    personas.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p.nombre;
+      opt.textContent = p.nombre;
+      selectU.appendChild(opt);
+    });
+  } catch (e) { /* si falla, se queda solo "Todos los usuarios" */ }
+
+  // poblar el filtro de grupo
+  try {
+    const proys = await pgGet("proyectos?select=codigo&limit=2000");
+    const grupos = [...new Set(proys.map(p => grupoDe(p.codigo)))].sort();
+    const selG = document.getElementById("calGrupo");
+    grupos.forEach(g => {
+      const opt = document.createElement("option");
+      opt.value = g;
+      opt.textContent = g;
+      selG.appendChild(opt);
+    });
+  } catch (e) { /* si falla, se queda solo "Todos los grupos" */ }
+
+  try {
+    const latest = await pgGet("asignaciones?select=fecha&order=fecha.desc&limit=1");
+    if (latest.length > 0) return Number(latest[0].fecha.split("-")[0]);
+  } catch (e) { /* usa default */ }
+  return new Date().getFullYear();
+}
+
+document.getElementById("calZona").addEventListener("change", () => {
+  loadCalendar(Number(document.getElementById("calYear").value));
+});
+document.getElementById("calGrupo").addEventListener("change", () => {
+  loadCalendar(Number(document.getElementById("calYear").value));
+});
+document.getElementById("calUsuario").addEventListener("change", () => {
+  loadCalendar(Number(document.getElementById("calYear").value));
+});
+
+document.getElementById("calPrev").addEventListener("click", () => {
+  const input = document.getElementById("calYear");
+  input.value = Number(input.value) - 1;
+  loadCalendar(Number(input.value));
+});
+document.getElementById("calNext").addEventListener("click", () => {
+  const input = document.getElementById("calYear");
+  input.value = Number(input.value) + 1;
+  loadCalendar(Number(input.value));
+});
+document.getElementById("calYear").addEventListener("change", (e) => loadCalendar(Number(e.target.value)));
+
+document.getElementById("refresh").addEventListener("click", () => {
+  loadAll();
+  loadCalendar(Number(document.getElementById("calYear").value));
+});
+
+loadAll();
+initCalendarDefault().then(year => {
+  document.getElementById("calYear").value = year;
+  loadCalendar(year);
+});
+</script>
+</body>
+</html>
